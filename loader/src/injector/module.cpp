@@ -535,8 +535,11 @@ void ZygiskContext::app_specialize_pre() {
         info_flags = zygiskd::GetProcessFlags(uid);
     }
 
-    if ((info_flags & UNMOUNT_MASK) == UNMOUNT_MASK) {
-        LOGV("[%s] is on the denylist", process);
+    if ((info_flags & UNMOUNT_MASK) != 0) {
+        // Denylist apps and just-umount apps both get a clean mount namespace;
+        // just-umount apps still load modules (only PROCESS_EXCLUDED skips them)
+        // and never see a denylist flag through getFlags().
+        LOGV("[%s] is on the denylist or just-umount list", process);
         flags |= DO_REVERT_UNMOUNT;
     }
 
