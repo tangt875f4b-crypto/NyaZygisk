@@ -114,8 +114,8 @@
     <!-- Tab 2: App Exclusion -->
     <div id="view-apps" class="view" hidden>
       <header class="page-head">
-        <h2 class="page-title" data-i18n="app_exclude">App exclusion</h2>
-        <p class="hint" data-i18n="app_exclude_hint">Checked user apps load no Zygisk modules.</p>
+        <h2 class="page-title" data-i18n="app_exclude">App modes</h2>
+        <p class="hint" data-i18n="app_exclude_hint">Exclude loads no Zygisk modules. Umount only loads modules but reverts module mounts.</p>
       </header>
 
       <section class="card flush">
@@ -138,9 +138,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
           </button>
         </label>
-        <div class="segmented wide" id="app-filter" role="group">
+        <div class="segmented wide-3" id="app-filter" role="group">
           <button type="button" data-filter="all"></button>
           <button type="button" data-filter="excluded"></button>
+          <button type="button" data-filter="just"></button>
         </div>
       </div>
 

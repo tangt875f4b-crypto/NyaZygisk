@@ -85,22 +85,26 @@ const I18N = {
     github_repo: "GitHub Repository",
     github_hint: "Open-source code (GPL-3.0) and issue tracker",
     copy_link: "Copy link",
-    app_exclude: "App exclusion",
-    app_exclude_hint: "Checked user apps load no Zygisk modules. System apps cannot be excluded. Changes take effect the next time the app starts.",
+    app_exclude: "App modes",
+    app_exclude_hint: "Exclude loads no Zygisk modules. Umount only loads modules but reverts module mounts. System apps cannot be configured. Changes take effect the next time the app starts.",
     exclude_unmount: "Unmount for excluded apps",
     exclude_unmount_hint: "Also hide module mounts, like the DenyList",
+    mode_none: "Off",
+    mode_exclude: "Exclude",
+    mode_just_umount: "Umount",
     search_apps: "Search name or package",
     clear_search: "Clear search",
     user_apps: "User apps",
     filter_all: "All",
     filter_excluded: "Excluded",
+    filter_just_umount: "Umount only",
     apps_loading: "Loading apps…",
     apps_failed: "Failed to list apps",
     apps_none: "No user apps",
     apps_no_match: "No matching apps",
     pending_restart: "Restart app",
     shared_uid: "Shares a UID with {n} other package(s); they switch together",
-    shared_uid_system: "Shares a UID with a system package and cannot be excluded",
+    shared_uid_system: "Shares a UID with a system package and cannot be configured",
   },
   "zh-Hant": {
     language: "語言",
@@ -173,22 +177,26 @@ const I18N = {
     github_repo: "GitHub 倉庫",
     github_hint: "開源程式碼（GPL-3.0）與問題追蹤",
     copy_link: "複製連結",
-    app_exclude: "應用排除",
-    app_exclude_hint: "勾選的使用者應用不載入任何 Zygisk 模組。系統應用無法排除；變更於該應用下次啟動時生效。",
+    app_exclude: "應用模式",
+    app_exclude_hint: "排除是不載入任何 Zygisk 模組；僅卸載是模組照常載入、只還原模組掛載。系統應用無法設定；變更於該應用下次啟動時生效。",
     exclude_unmount: "同時卸載模組掛載",
     exclude_unmount_hint: "對已排除的應用隱藏模組掛載，效果同 DenyList",
+    mode_none: "無",
+    mode_exclude: "排除",
+    mode_just_umount: "僅卸載",
     search_apps: "搜尋名稱或套件名",
     clear_search: "清除搜尋",
     user_apps: "使用者應用",
     filter_all: "全部",
     filter_excluded: "已排除",
+    filter_just_umount: "僅卸載",
     apps_loading: "正在載入應用…",
     apps_failed: "無法取得應用清單",
     apps_none: "沒有使用者應用",
     apps_no_match: "沒有符合的應用",
     pending_restart: "待重啟",
     shared_uid: "與另外 {n} 個套件共用 UID，會一起切換",
-    shared_uid_system: "與系統套件共用 UID，無法排除",
+    shared_uid_system: "與系統套件共用 UID，無法設定",
   },
   "zh-Hans": {
     language: "语言",
@@ -261,22 +269,26 @@ const I18N = {
     github_repo: "GitHub 仓库",
     github_hint: "开源代码（GPL-3.0）与问题追踪",
     copy_link: "复制链接",
-    app_exclude: "应用排除",
-    app_exclude_hint: "勾选的用户应用不加载任何 Zygisk 模块。系统应用无法排除；更改在该应用下次启动时生效。",
+    app_exclude: "应用模式",
+    app_exclude_hint: "排除是不加载任何 Zygisk 模块；仅卸载是模块照常加载、只还原模块挂载。系统应用无法设置；更改在该应用下次启动时生效。",
     exclude_unmount: "同时卸载模块挂载",
     exclude_unmount_hint: "对已排除的应用隐藏模块挂载，效果同 DenyList",
+    mode_none: "无",
+    mode_exclude: "排除",
+    mode_just_umount: "仅卸载",
     search_apps: "搜索名称或包名",
     clear_search: "清除搜索",
     user_apps: "用户应用",
     filter_all: "全部",
     filter_excluded: "已排除",
+    filter_just_umount: "仅卸载",
     apps_loading: "正在加载应用…",
     apps_failed: "无法获取应用列表",
     apps_none: "没有用户应用",
     apps_no_match: "没有匹配的应用",
     pending_restart: "待重启",
     shared_uid: "与另外 {n} 个包共用 UID，会一起切换",
-    shared_uid_system: "与系统包共用 UID，无法排除",
+    shared_uid_system: "与系统包共用 UID，无法设置",
   },
 };
 
@@ -296,11 +308,14 @@ let userPackages = new Set();
 let appsState = "loading";
 let appFilter = "all";
 
-// excludedApps is what the UI shows; savedExcluded is what config.prop holds.
+// excludedApps/justUmountApps are what the UI shows (mutually exclusive per app,
+// exclusion wins if config.prop somehow holds both); saved* is what config.prop holds.
 // pendingSinceTick maps appId -> kernel starttime tick when config.prop changed while that
 // app had a running process; cleared automatically once old processes exit or restart.
 let excludedApps = new Set();
 let savedExcluded = new Set();
+let justUmountApps = new Set();
+let savedJustUmount = new Set();
 let savedExcludeUnmount = true;
 let runningOldestStart = new Map();
 let runningNewestStart = new Map();
@@ -403,10 +418,10 @@ document.addEventListener("DOMContentLoaded", () => {
       renderApps();
     }
   });
-  $("app-list").addEventListener("change", (event) => {
-    const input = event.target;
-    if (input && input.dataset && input.dataset.pkg) {
-      toggleApp(input.dataset.pkg, input.checked);
+  $("app-list").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-pkg][data-mode]");
+    if (button && !button.disabled) {
+      setAppMode(button.dataset.pkg, button.dataset.mode);
     }
   });
 
@@ -606,7 +621,7 @@ function buildDiagnosticSummary() {
     `- Android SDK: ${data.device_sdk || "unknown"} | ABI: ${data.device_abi || "unknown"}`,
     `- Status: monitor=${monitor}${data.monitor_stop_reason ? ` (${data.monitor_stop_reason})` : ""}, zygote${abiSuffix}=${zygote.status}, daemon${abiSuffix}=${daemon.status}`,
     `- Config: anonymous_memory=${$("anonymous-memory").checked ? 1 : 0}, custom_linker=${$("custom-linker").checked ? 1 : 0}, init_agent=${$("init-agent").checked ? 1 : 0}, plt_engine=${currentPltEngine}, exclude_unmount=${$("exclude-unmount").checked ? 1 : 0}`,
-    `- Excluded apps: ${excludedUserCount()}`,
+    `- Excluded apps: ${excludedUserCount()}, just-umount apps: ${justUmountUserCount()}`,
     `- Active modules (${modules.length}):`,
   );
   if (!modules.length) {
@@ -1062,7 +1077,12 @@ async function refresh(showSuccessToast) {
       savedExcluded = new Set(
         (config.exclude_apps || "").split(",").map((p) => p.trim()).filter(Boolean),
       );
+      savedJustUmount = new Set(
+        (config.just_umount_apps || "").split(",").map((p) => p.trim()).filter(Boolean),
+      );
       excludedApps = new Set(savedExcluded);
+      // Exclusion wins in the daemon, so mirror that in the UI state.
+      justUmountApps = new Set([...savedJustUmount].filter((pkg) => !savedExcluded.has(pkg)));
     }
 
     if (appsState !== "ready" || showSuccessToast) {
@@ -1162,7 +1182,7 @@ function setConfigValue(key, value) {
   if (!exec || !/^[A-Za-z0-9_.,]*$/.test(value)) {
     return Promise.resolve({ code: 1 });
   }
-  const withProcs = key === "exclude_apps" || key === "exclude_unmount";
+  const withProcs = key === "exclude_apps" || key === "just_umount_apps" || key === "exclude_unmount";
   const baseCmd =
     `mkdir -p ${CONFIG_DIR} && ` +
     `{ if [ -f ${CONFIG_PATH} ]; then grep -v '^${key}=' ${CONFIG_PATH}; fi; ` +
@@ -1220,7 +1240,7 @@ async function saveExcludeUnmountToggle(input) {
   userApps.forEach((app) => {
     if (app.appId !== null && excludedApps.has(app.pkg) && !isLocked(app)) {
       affectedPkgs.push(app.pkg);
-      updatePendingForAppId(app.appId, true, enabled, writeTick);
+      updatePendingForAppId(app.appId, "excluded", enabled, writeTick);
     }
   });
   savePendingStorage();
@@ -1280,13 +1300,13 @@ function ensureAppBaseline(appId, samplePkg) {
   if (!baselineStateByAppId.has(appId) && !pendingSinceTick.has(appId)) {
     baselineStateByAppId.set(appId, {
       maxTick: runningNewestStart.get(appId),
-      excluded: savedExcluded.has(samplePkg),
+      mode: savedModeOf(samplePkg),
       unmount: savedExcludeUnmount,
     });
   }
 }
 
-function updatePendingForAppId(appId, excluded, unmount, writeTick) {
+function updatePendingForAppId(appId, mode, unmount, writeTick) {
   if (appId === null || !runningOldestStart.has(appId)) {
     pendingSinceTick.delete(appId);
     baselineStateByAppId.delete(appId);
@@ -1297,8 +1317,8 @@ function updatePendingForAppId(appId, excluded, unmount, writeTick) {
   if (
     baseline &&
     newest <= baseline.maxTick &&
-    baseline.excluded === excluded &&
-    (!excluded || baseline.unmount === unmount)
+    baseline.mode === mode &&
+    (mode !== "excluded" || baseline.unmount === unmount)
   ) {
     // Reverted back to the exact config the running process already started with.
     pendingSinceTick.delete(appId);
@@ -1522,6 +1542,25 @@ function excludedUserCount() {
   return userApps.filter((app) => excludedApps.has(app.pkg) && !isLocked(app)).length;
 }
 
+function modeOf(pkg) {
+  if (excludedApps.has(pkg)) return "excluded";
+  if (justUmountApps.has(pkg)) return "just";
+  return "none";
+}
+
+function savedModeOf(pkg) {
+  if (savedExcluded.has(pkg)) return "excluded";
+  if (savedJustUmount.has(pkg)) return "just";
+  return "none";
+}
+
+function justUmountUserCount() {
+  if (appsState !== "ready") {
+    return justUmountApps.size;
+  }
+  return userApps.filter((app) => justUmountApps.has(app.pkg) && !isLocked(app)).length;
+}
+
 function isPending(pkg) {
   const appId = appIdByPkg.has(pkg) ? appIdByPkg.get(pkg) : null;
   if (appId === null || !pendingSinceTick.has(appId) || !runningOldestStart.has(appId)) {
@@ -1532,12 +1571,16 @@ function isPending(pkg) {
 
 function renderAppCounts() {
   const excluded = excludedUserCount();
+  const justUmount = justUmountUserCount();
   const badge = $("v-excluded-count");
-  badge.textContent = String(excluded);
-  badge.hidden = excluded === 0;
+  badge.textContent = String(excluded + justUmount);
+  badge.hidden = excluded + justUmount === 0;
   const filterButtons = $("app-filter").querySelectorAll("button");
   filterButtons[0].textContent = `${t("filter_all")} ${appsState === "ready" ? userApps.length : ""}`.trim();
   filterButtons[1].textContent = `${t("filter_excluded")} ${excluded}`;
+  if (filterButtons[2]) {
+    filterButtons[2].textContent = `${t("filter_just_umount")} ${justUmount}`;
+  }
   filterButtons.forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.filter === appFilter));
   });
@@ -1555,9 +1598,9 @@ function renderApps() {
 
   const query = $("app-search").value.trim().toLowerCase();
   const apps = userApps
-    .filter((app) => appFilter === "all" || (excludedApps.has(app.pkg) && !isLocked(app)))
+    .filter((app) => appFilter === "all" || (modeOf(app.pkg) === appFilter && !isLocked(app)))
     .filter((app) => !query || app.pkg.toLowerCase().includes(query) || app.label.toLowerCase().includes(query))
-    .sort((a, b) => (excludedApps.has(b.pkg) - excludedApps.has(a.pkg))
+    .sort((a, b) => ((modeOf(b.pkg) !== "none") - (modeOf(a.pkg) !== "none"))
       || (a.label || a.pkg).localeCompare(b.label || b.pkg));
 
   if (!apps.length) {
@@ -1577,10 +1620,12 @@ function renderApps() {
     } else if (shared > 0) {
       note = t("shared_uid", { n: shared });
     }
+    const mode = locked ? "none" : modeOf(app.pkg);
+    const modeButton = (value, key) =>
+      `<button type="button" data-pkg="${escapeHtml(app.pkg)}" data-mode="${value}" aria-pressed="${mode === value}"${locked ? " disabled" : ""}>${escapeHtml(t(key))}</button>`;
     return `
-      <label class="row toggle-row app-row">
-        <input type="checkbox" role="switch" data-pkg="${escapeHtml(app.pkg)}"${excludedApps.has(app.pkg) && !locked ? " checked" : ""}${locked ? " disabled" : ""}>
-        <span class="avatar" aria-hidden="true">${escapeHtml(initial)}</span>
+      <div class="row app-row">
+        <span class="avatar${mode !== "none" ? " is-configured" : ""}" aria-hidden="true">${escapeHtml(initial)}</span>
         <span class="app-text">
           <span class="app-title">
             <span class="app-label">${escapeHtml(title)}</span>
@@ -1589,8 +1634,10 @@ function renderApps() {
           ${app.label ? `<span class="app-pkg">${escapeHtml(app.pkg)}</span>` : ""}
           ${note ? `<span class="app-note">${escapeHtml(note)}</span>` : ""}
         </span>
-        <span class="switch" aria-hidden="true"></span>
-      </label>
+        <span class="segmented app-mode" role="group" aria-label="${escapeHtml(title)}">
+          ${modeButton("none", "mode_none")}${modeButton("excluded", "mode_exclude")}${modeButton("just", "mode_just_umount")}
+        </span>
+      </div>
     `;
   }).join("");
 }
@@ -1599,9 +1646,14 @@ function renderApps() {
 // from under the user's finger when the list re-sorts.
 function syncAppRows(packages) {
   packages.forEach((pkg) => {
-    const input = $("app-list").querySelector(`input[data-pkg="${CSS.escape(pkg)}"]`);
-    if (input) {
-      input.checked = excludedApps.has(pkg);
+    const mode = modeOf(pkg);
+    const buttons = $("app-list").querySelectorAll(`button[data-pkg="${CSS.escape(pkg)}"][data-mode]`);
+    buttons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    });
+    const avatar = buttons[0] && buttons[0].closest(".app-row")?.querySelector(".avatar");
+    if (avatar) {
+      avatar.classList.toggle("is-configured", mode !== "none");
     }
     const badge = $("app-list").querySelector(`[data-pending-for="${CSS.escape(pkg)}"]`);
     if (badge) {
@@ -1611,7 +1663,10 @@ function syncAppRows(packages) {
   renderAppCounts();
 }
 
-async function toggleApp(pkg, excluded) {
+async function setAppMode(pkg, mode) {
+  if (!["none", "excluded", "just"].includes(mode) || modeOf(pkg) === mode) {
+    return;
+  }
   const app = userApps.find((item) => item.pkg === pkg) || {
     pkg,
     appId: appIdByPkg.has(pkg) ? appIdByPkg.get(pkg) : null,
@@ -1623,36 +1678,48 @@ async function toggleApp(pkg, excluded) {
 
   const group = groupOf(app);
   group.forEach((member) => {
-    if (excluded) {
-      excludedApps.add(member);
-    } else {
-      excludedApps.delete(member);
-    }
+    excludedApps.delete(member);
+    justUmountApps.delete(member);
+    if (mode === "excluded") excludedApps.add(member);
+    if (mode === "just") justUmountApps.add(member);
   });
-  updatePendingForAppId(app.appId, excluded, savedExcludeUnmount, Infinity);
+  updatePendingForAppId(app.appId, mode, savedExcludeUnmount, Infinity);
   syncAppRows(group);
 
-  // Drop packages that are no longer installed so the list never holds invisible entries.
-  let written = "";
-  const result = await queueConfigWrite("exclude_apps", () => {
-    written = [...excludedApps]
-      .filter((p) => userPackages.has(p) && PACKAGE_RE.test(p))
-      .sort()
-      .join(",");
-    return written;
-  });
+  // Drop packages that are no longer installed so the lists never hold invisible
+  // entries. Both keys are written through the same queue; on failure the saved
+  // values are rewritten best-effort and the UI rolls back.
+  const serialize = (set) =>
+    [...set].filter((p) => userPackages.has(p) && PACKAGE_RE.test(p)).sort().join(",");
+  const writtenExcluded = serialize(excludedApps);
+  const writtenJust = serialize(justUmountApps);
+  const writeExcluded = () => queueConfigWrite("exclude_apps", () => writtenExcluded);
+  const writeJust = () => queueConfigWrite("just_umount_apps", () => writtenJust);
+  // Write the target list first: while both keys briefly name the app, exclusion
+  // wins in the daemon, so a mode switch never passes through an unconfigured gap.
+  const [writeFirst, writeSecond] = mode === "just"
+    ? [writeJust, writeExcluded]
+    : [writeExcluded, writeJust];
+  const first = await writeFirst();
+  const second = first.code === 0 ? await writeSecond() : first;
 
-  if (result.code !== 0) {
+  if (second.code !== 0) {
     excludedApps = new Set(savedExcluded);
-    updatePendingForAppId(app.appId, savedExcluded.has(pkg), savedExcludeUnmount, null);
+    justUmountApps = new Set([...savedJustUmount].filter((p) => !savedExcluded.has(p)));
+    const rollbackExcluded = serialize(savedExcluded);
+    const rollbackJust = serialize(savedJustUmount);
+    queueConfigWrite("exclude_apps", () => rollbackExcluded);
+    queueConfigWrite("just_umount_apps", () => rollbackJust);
+    updatePendingForAppId(app.appId, savedModeOf(pkg), savedExcludeUnmount, null);
     renderApps();
     showToast("save_failed", true);
     return;
   }
-  savedExcluded = new Set(written ? written.split(",") : []);
-  const procSection = String(result.stdout || "").split("---PROCS---")[1] || "";
+  savedExcluded = new Set(writtenExcluded ? writtenExcluded.split(",") : []);
+  savedJustUmount = new Set(writtenJust ? writtenJust.split(",") : []);
+  const procSection = String(second.stdout || "").split("---PROCS---")[1] || "";
   const writeTick = applyRunningProcsOutput(procSection);
-  updatePendingForAppId(app.appId, savedExcluded.has(pkg), savedExcludeUnmount, writeTick);
+  updatePendingForAppId(app.appId, savedModeOf(pkg), savedExcludeUnmount, writeTick);
   savePendingStorage();
   syncPendingPollTimer();
   syncAppRows(group);

@@ -59,7 +59,7 @@ A detailed comparison (in Traditional Chinese) is available at [nkbe.top](https:
 NyaZygisk ships an offline 3-tab WebUI (compatible with KernelSU, APatch, and MMRL WebUI hosts) with light/dark theme adaptation and English, Traditional Chinese, and Simplified Chinese localization:
 
 * **Overview:** real-time status of the monitor (including healthy `Bridge` and `Tracing` states), Zygote, and daemon; device & environment details (Root implementation, vendor ROM, Kernel, Android SDK, ABI); active modules labelled `Zygisk` / `ZN` with `Companion` and target process bindings.
-* **App exclusion:** per-app module exclusion list for user apps with search, All/Excluded filtering, shared-UID grouping, and optional DenyList-style mount hiding (`exclude_unmount`).
+* **App modes:** per-app Off / Exclude / Umount-only modes for user apps with search, All/Excluded/Umount-only filtering, shared-UID grouping, and optional DenyList-style mount hiding for excluded apps (`exclude_unmount`).
 * **Settings:** runtime hiding switches, ZN PLT hook engine selector, language switcher, one-tap diagnostic summary copy for issue reports, and direct links to the [Telegram channel](https://t.me/nyazygisk) and [GitHub repository](https://github.com/HSSkyBoy/NyaZygisk).
 
 ### Runtime options
@@ -70,7 +70,7 @@ All options are stored in `/data/system_de/nyazygisk/config.prop` and can be tog
 * **PLT hook engine** (`plt_engine=yukiplt|bytehook|lsplt`, default `yukiplt`): selects the PLT/GOT hook backend used for ZN modules.
 * **Anonymous memory** (`anonymous_memory=1`, experimental, off by default): after specialization, converts module mappings in `/proc/self/maps` into anonymous mappings. Some devices report stability issues such as SystemUI failing to start or `Monitor: NO`; disable it first if you encounter issues.
 * **Custom linker** (`custom_linker=1`, experimental, off by default): loads modules with NyaZygisk's built-in ELF loader instead of the system linker so they never enter `solist`. Modules using unsupported features (such as `PT_TLS`) fall back automatically to the system linker.
-* **App exclusion** (`exclude_apps`, `exclude_unmount`): managed from the WebUI to skip module loading (and optionally revert mounts) for selected user apps.
+* **App modes** (`exclude_apps`, `exclude_unmount`, `just_umount_apps`): managed from the WebUI. Excluded apps skip module loading (and optionally revert mounts); just-umount apps load modules as usual but revert module mounts without seeing a denylist flag. Exclusion wins when an app is on both lists.
 
 ## Requirements
 

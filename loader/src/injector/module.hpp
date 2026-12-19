@@ -149,15 +149,19 @@ enum : uint32_t {
     PROCESS_GRANTED_ROOT = zygisk::StateFlag::PROCESS_GRANTED_ROOT,
     PROCESS_ON_DENYLIST = zygisk::StateFlag::PROCESS_ON_DENYLIST,
 
+    // Private just-umount marker from the daemon: modules load as usual, but module
+    // mounts are reverted. It lives in PRIVATE_MASK so getFlags() never exposes it
+    // (or a denylist state) to modules, which would otherwise unload themselves.
+    PROCESS_JUST_UMOUNT = (1u << 25),
     PROCESS_EXCLUDED = (1u << 26),
     PROCESS_IS_MANAGER = (1u << 27),
     PROCESS_ROOT_IS_APATCH = (1u << 28),
     PROCESS_ROOT_IS_KSU = (1u << 29),
     PROCESS_ROOT_IS_MAGISK = (1u << 30),
 
-    PRIVATE_MASK = (PROCESS_EXCLUDED | PROCESS_IS_MANAGER | PROCESS_ROOT_IS_APATCH |
-                    PROCESS_ROOT_IS_KSU | PROCESS_ROOT_IS_MAGISK),
-    UNMOUNT_MASK = PROCESS_ON_DENYLIST
+    PRIVATE_MASK = (PROCESS_JUST_UMOUNT | PROCESS_EXCLUDED | PROCESS_IS_MANAGER |
+                    PROCESS_ROOT_IS_APATCH | PROCESS_ROOT_IS_KSU | PROCESS_ROOT_IS_MAGISK),
+    UNMOUNT_MASK = (PROCESS_ON_DENYLIST | PROCESS_JUST_UMOUNT)
 };
 
 struct api_abi_base {

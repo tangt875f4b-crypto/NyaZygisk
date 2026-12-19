@@ -868,14 +868,25 @@ fn handle_get_process_flags(stream: &mut UnixStream) -> Result<()> {
         if root_impl::uid_granted_root(uid) {
             flags |= ProcessFlags::PROCESS_GRANTED_ROOT;
         }
-        if root_impl::uid_should_umount(uid) {
+        let mode = u32::try_from(uid).ok().and_then(exclude::lookup);
+        // Just-umount apps must never carry the denylist flag, even when the
+        // manager list also names them: modules that see PROCESS_ON_DENYLIST
+        // unload themselves, which would defeat just-umount. The private flag
+        // alone drives mount reverting in the loader.
+        if mode != Some(exclude::AppMode::JustUmount) && root_impl::uid_should_umount(uid) {
             flags |= ProcessFlags::PROCESS_ON_DENYLIST;
         }
-        if let Some(unmount) = u32::try_from(uid).ok().and_then(exclude::lookup) {
-            flags |= ProcessFlags::PROCESS_EXCLUDED;
-            if unmount {
-                flags |= ProcessFlags::PROCESS_ON_DENYLIST;
+        match mode {
+            Some(exclude::AppMode::Excluded { unmount }) => {
+                flags |= ProcessFlags::PROCESS_EXCLUDED;
+                if unmount {
+                    flags |= ProcessFlags::PROCESS_ON_DENYLIST;
+                }
             }
+            Some(exclude::AppMode::JustUmount) => {
+                flags |= ProcessFlags::PROCESS_JUST_UMOUNT;
+            }
+            None => {}
         }
     }
 

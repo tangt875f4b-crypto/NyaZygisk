@@ -151,6 +151,10 @@ bitflags! {
         const PROCESS_GRANTED_ROOT = 1 << 0;
         /// The process is on the denylist and module mounts should be hidden.
         const PROCESS_ON_DENYLIST = 1 << 1;
+        /// The process is a user app on the just-umount list: modules load as usual,
+        /// but module mounts are reverted. Private to NyaZygisk; the loader masks
+        /// this bit out of `getFlags()` so modules never see a denylist state.
+        const PROCESS_JUST_UMOUNT = 1 << 25;
         /// The process is a user app on the exclusion list and must not load any module.
         const PROCESS_EXCLUDED = 1 << 26;
         /// The process is the root manager application itself.

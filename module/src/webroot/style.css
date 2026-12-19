@@ -908,9 +908,25 @@ main {
   transition: background 0.2s var(--ease), color 0.2s var(--ease);
 }
 
-.app-row input:checked ~ .avatar {
+.app-row .avatar.is-configured {
   background: var(--accent-soft);
   color: var(--accent-text);
+}
+
+.segmented.app-mode {
+  flex: 0 0 auto;
+}
+
+.segmented.app-mode button {
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+
+.segmented.app-mode button:disabled {
+  opacity: 0.42;
+  cursor: default;
 }
 
 .app-text {
